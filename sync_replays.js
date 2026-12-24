@@ -4,7 +4,8 @@ const path = require('path');
 
 const ROOT = __dirname;
 const PLAYERS_PATH = path.join(ROOT, 'players.json');
-const STATS_PATH = path.join(ROOT, 'data', 'stats.json');
+const REPO_STATS_PATH = path.join(ROOT, 'data', 'stats.json');
+const STATS_PATH = process.env.VERCEL ? '/tmp/blg_stats.json' : REPO_STATS_PATH;
 
 function fetchJson(urlPath) {
   return new Promise((resolve, reject) => {

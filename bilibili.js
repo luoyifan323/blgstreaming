@@ -4,7 +4,8 @@ const path = require('path');
 
 const ROOT = __dirname;
 const PLAYERS_PATH = path.join(ROOT, 'players.json');
-const STATS_PATH = path.join(ROOT, 'data', 'stats.json');
+const REPO_STATS_PATH = path.join(ROOT, 'data', 'stats.json');
+const STATS_PATH = process.env.VERCEL ? '/tmp/blg_stats.json' : REPO_STATS_PATH;
 
 function loadPlayers() {
   return JSON.parse(fs.readFileSync(PLAYERS_PATH, 'utf8'));
@@ -33,9 +34,10 @@ function createEmptyPlayerStat() {
 function loadStats() {
   const players = loadPlayers();
   let stats = { lastCheckedAt: null, checkIntervalMinutes: 30, players: {} };
-  if (fs.existsSync(STATS_PATH)) {
+  const readPath = fs.existsSync(STATS_PATH) ? STATS_PATH : REPO_STATS_PATH;
+  if (fs.existsSync(readPath)) {
     try {
-      stats = JSON.parse(fs.readFileSync(STATS_PATH, 'utf8'));
+      stats = JSON.parse(fs.readFileSync(readPath, 'utf8'));
     } catch (e) {
       stats = { lastCheckedAt: null, checkIntervalMinutes: 30, players: {} };
     }
