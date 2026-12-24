@@ -1,0 +1,14 @@
+{
+  "name": "blgstreaming",
+  "version": "1.0.0",
+  "description": "BLG VALORANT 6-player adaptive multi-screen live space & December replay duration tracker",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "sync": "node sync_replays.js",
+    "check": "node check_live.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

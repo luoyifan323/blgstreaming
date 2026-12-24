@@ -1,0 +1,6 @@
+bin/
+node_modules/
+*.log
+.DS_Store
+start.bat
+start_public.bat

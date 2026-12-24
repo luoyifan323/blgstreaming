@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLG 无畏契约 · 实时多屏观赛空间</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-badge">BLG</span>
+        <div class="brand-text">
+          <h1>实时观赛空间</h1>
+          <span class="brand-sub">VALORANT · 6人自适应多屏</span>
+        </div>
+      </div>
+
+      <div class="roster-pills" id="rosterPills">
+        <!-- Injected by app.js -->
+      </div>
+    </div>
+
+    <nav class="main-tabs">
+      <button class="tab-btn active" data-tab="watch" id="tabWatch">
+        <span>📺 实时观赛</span>
+        <span class="tab-count" id="liveCountBadge">0/6</span>
+      </button>
+      <button class="tab-btn" data-tab="stats" id="tabStats">
+        <span>🐾 时长统计</span>
+      </button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="sim-switcher" title="可随时预览 1~6 人开播时的屏幕分割效果">
+        <span class="sim-label">视图:</span>
+        <button class="sim-btn active" data-sim="real">真实</button>
+        <button class="sim-btn" data-sim="1">1屏</button>
+        <button class="sim-btn" data-sim="2">2屏</button>
+        <button class="sim-btn" data-sim="3">3屏</button>
+        <button class="sim-btn" data-sim="4">4宫格</button>
+        <button class="sim-btn" data-sim="5">5屏</button>
+        <button class="sim-btn" data-sim="6">6宫格</button>
+      </div>
+
+      <button class="icon-btn" id="btnPlayerMode" title="切换B站播放器模式（纯净播放器 / 极简直播间）">
+        <span id="playerModeText">纯净流</span>
+      </button>
+      <button class="icon-btn" id="btnNotify" title="开启浏览器开播桌面提醒">🔔</button>
+      <button class="icon-btn primary-icon" id="btnRefresh" title="立即刷新B站开播状态">↻</button>
+    </div>
+  </header>
+
+  <!-- Status Sub-bar -->
+  <div class="subbar">
+    <div class="subbar-left">
+      <span class="status-dot" id="globalStatusDot"></span>
+      <span id="statusSummary">正在连接 B 站直播状态...</span>
+      <span class="divider">·</span>
+      <span id="lastCheckedText">上次检查: --:--:--</span>
+      <span class="divider">·</span>
+      <span id="nextCheckText">后台每 30 分钟巡检 &amp; 主聊天提醒已就绪</span>
+    </div>
+    <div class="subbar-right" id="layoutControls">
+      <!-- Extra layout controls for 2-screen / 3-screen / 4-screen -->
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="main-container">
+    <!-- TAB 1: WATCH SPACE -->
+    <section class="view-section active" id="viewWatch">
+      <div class="stage-wrapper" id="stageWrapper">
+        <!-- Rendered dynamically: Standby / 1-screen / 2-screen / 3-screen / 4-grid -->
+      </div>
+    </section>
+
+    <!-- TAB 2: ANIMAL PERSONA STATS -->
+    <section class="view-section" id="viewStats">
+      <div class="stats-page">
+        <!-- Hero Summary Banner -->
+        <div class="stats-hero">
+          <div class="hero-card">
+            <div class="hero-label">今日开播总时长</div>
+            <div class="hero-value" id="statTodayTotal">0h 0m</div>
+            <div class="hero-sub">实时自动累加统计</div>
+          </div>
+          <div class="hero-card hero-mvp">
+            <div class="hero-label">🏆 12月劳模之星</div>
+            <div class="mvp-row" id="statMvpBox">
+              <span class="hero-value">待揭晓</span>
+            </div>
+          </div>
+          <div class="hero-card hero-action">
+            <div class="hero-label">回放同步与记录</div>
+            <div class="hero-btn-row">
+              <button class="btn-add-record" id="btnSyncReplays">🔄 同步B站12月回放</button>
+              <button class="btn-add-secondary" id="btnOpenManualModal">➕ 补录</button>
+            </div>
+            <div class="hero-sub">数据源：6位选手B站主页直播回放合集</div>
+          </div>
+        </div>
+
+        <!-- Animal Persona Podium / Bar Chart -->
+        <div class="chart-panel">
+          <div class="panel-header">
+            <div>
+              <h2>🐾 BLG 动物园 · 开播时长对比榜</h2>
+              <p>每只小动物的身高代表累计开播时长，实时追踪谁是卷王、谁在摸鱼</p>
+            </div>
+            <div class="chart-range-tabs">
+              <button class="range-btn active" data-range="dec">12月统计</button>
+              <button class="range-btn" data-range="all">全部累计</button>
+              <button class="range-btn" data-range="7d">近 7 天</button>
+            </div>
+          </div>
+          <div class="mascot-chart" id="mascotChart">
+            <!-- Injected by app.js -->
+          </div>
+        </div>
+
+        <!-- 4 Mascot Detail Cards -->
+        <div class="mascot-cards-grid" id="mascotCardsGrid">
+          <!-- Injected by app.js -->
+        </div>
+
+        <!-- Recent Sessions Timeline -->
+        <div class="history-panel">
+          <div class="panel-header">
+            <div>
+              <h2>📅 近期开播足迹</h2>
+              <p>自动记录每次开播的标题与持续时长，也可手动补录或删除</p>
+            </div>
+            <div class="history-filters" id="historyFilters">
+              <button class="filter-chip active" data-player="all">全部</button>
+              <button class="filter-chip" data-player="smoggy">Smoggy</button>
+              <button class="filter-chip" data-player="alvin">alvin</button>
+              <button class="filter-chip" data-player="whzy">whzy</button>
+              <button class="filter-chip" data-player="nephh">nephh</button>
+              <button class="filter-chip" data-player="knight">Knight</button>
+              <button class="filter-chip" data-player="rushia">rushia</button>
+            </div>
+          </div>
+          <div class="history-list" id="historyList">
+            <!-- Injected by app.js -->
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Manual Record Modal -->
+  <div class="modal-backdrop hidden" id="manualModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🐾 补录选手开播时长</h3>
+        <button class="modal-close" id="btnCloseModal">✕</button>
+      </div>
+      <form id="manualForm" class="modal-form">
+        <label>
+          <span>选择选手</span>
+          <select id="manualPlayer" required>
+            <option value="smoggy">Smoggy · 奶牛猫</option>
+            <option value="alvin">alvin · 小水獭</option>
+            <option value="whzy">whzy · 伯恩山小狗</option>
+            <option value="nephh">nephh · 花栗鼠</option>
+            <option value="knight">Knight · 小白兔</option>
+            <option value="rushia">rushia · 北极熊</option>
+          </select>
+        </label>
+        <div class="form-row">
+          <label>
+            <span>开播时长（分钟）</span>
+            <input type="number" id="manualMinutes" min="1" max="1440" value="120" required />
+          </label>
+          <label>
+            <span>日期</span>
+            <input type="date" id="manualDate" required />
+          </label>
+        </div>
+        <label>
+          <span>直播标题（选填）</span>
+          <input type="text" id="manualTitle" placeholder="例如：国服排位 / 深夜甜品局" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="btnCancelModal">取消</button>
+          <button type="submit" class="btn-primary">保存记录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
