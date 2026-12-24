@@ -196,9 +196,17 @@ async function buildSnapshot(baseStats) {
   };
 }
 
+let cachedStats = null;
+let cachedAt = 0;
+const REPLAY_CACHE_TTL_MS = 10 * 60 * 1000; // Auto-refresh Bilibili replays every 10 minutes
+
 async function syncReplaysLive() {
   const baseStats = cloneStats();
-  const targetYear = 2026;
+  // Detect current Beijing year & month dynamically (falls back to 2026-12 if needed)
+  const bjNow = new Date(Date.now() + 8 * 3600 * 1000);
+  const targetYear = bjNow.getUTCFullYear();
+  const targetMonth = bjNow.getUTCMonth(); // 0-indexed (11 = Dec)
+
   await Promise.all(PLAYERS.map(async (p) => {
     if (!p.seriesId) return;
     try {
@@ -214,13 +222,13 @@ async function syncReplaysLive() {
       );
       const json = await res.json();
       const arcs = (json.data && json.data.archives) || [];
-      const decArcs = arcs.filter((a) => {
+      const monthArcs = arcs.filter((a) => {
         const d = new Date(extractReplayStartMs(a) + 8 * 3600 * 1000);
-        return d.getUTCFullYear() === targetYear && d.getUTCMonth() === 11;
+        return d.getUTCFullYear() === targetYear && d.getUTCMonth() === targetMonth;
       });
-      if (decArcs.length === 0) return;
+      if (monthArcs.length === 0) return;
 
-      const sessions = decArcs.map((a) => {
+      const sessions = monthArcs.map((a) => {
         const dur = Number(a.duration || 0);
         const startMs = extractReplayStartMs(a);
         return {
@@ -251,7 +259,20 @@ async function syncReplaysLive() {
       };
     } catch (_) {}
   }));
+  cachedStats = baseStats;
+  cachedAt = Date.now();
   return baseStats;
+}
+
+async function getLatestStats(forceSync = false) {
+  if (!forceSync && cachedStats && (Date.now() - cachedAt < REPLAY_CACHE_TTL_MS)) {
+    return cachedStats;
+  }
+  try {
+    return await syncReplaysLive();
+  } catch (_) {
+    return cachedStats || cloneStats();
+  }
 }
 
 function jsonResponse(data, status = 200) {
@@ -269,12 +290,13 @@ export default async (request) => {
   const pathname = url.pathname.replace(/^\/\.netlify\/functions\/api/, '/api');
 
   if (pathname === '/api/status' || pathname === '/api/refresh') {
-    const snap = await buildSnapshot(cloneStats());
+    const latestStats = await getLatestStats(false);
+    const snap = await buildSnapshot(latestStats);
     return jsonResponse(snap, 200);
   }
 
   if (pathname === '/api/sync-replays' && request.method === 'POST') {
-    const updated = await syncReplaysLive();
+    const updated = await getLatestStats(true);
     const snap = await buildSnapshot(updated);
     return jsonResponse({ ok: true, snapshot: snap }, 200);
   }
