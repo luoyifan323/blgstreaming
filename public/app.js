@@ -94,11 +94,11 @@ function sendDesktopNotify(player) {
 }
 
 function getEmbedUrl(player, isUnmuted) {
-  const muteParam = isUnmuted ? 0 : 1;
   if (state.playerMode === 'activity') {
-    return `https://www.bilibili.com/blackboard/live/live-activity-player.html?cid=${player.roomId}&quality=0&mute=${muteParam}`;
+    const muteQuery = isUnmuted ? '&mute=0' : '&mute=1';
+    return `https://www.bilibili.com/blackboard/live/live-activity-player.html?cid=${player.roomId}&quality=0${muteQuery}&rnd=${Date.now()}`;
   }
-  return `https://live.bilibili.com/blanc/${player.roomId}?liteVersion=true&mute=${muteParam}`;
+  return `https://live.bilibili.com/blanc/${player.roomId}?liteVersion=true${isUnmuted ? '' : '&mute=1'}`;
 }
 
 // Compute which streams should currently be displayed
@@ -176,7 +176,7 @@ function setAudioFocus(playerId) {
   renderSubbar();
   if (nextId && state.snapshot) {
     const p = state.snapshot.players.find((x) => x.id === nextId);
-    showToast(`🔊 已开启 <strong>${p ? p.name : nextId}</strong> 的声音，其他画面已自动静音`, p ? p.avatar : '');
+    showToast(`🔊 已切换 <strong>${p ? p.name : nextId}</strong> 为主声道（其他画面已静音；若浏览器拦截自动开声，轻点画面内喇叭即可）`, p ? p.avatar : '');
   } else {
     showToast('🔇 已全部静音');
   }
@@ -442,7 +442,7 @@ function renderWatchStage(forceRebuild = false) {
                   data-iframe="${p.id}"
                   src="${iframeUrl}"
                   allowfullscreen="true"
-                  allow="autoplay; fullscreen"
+                  allow="autoplay *; fullscreen *; encrypted-media *"
                   referrerpolicy="no-referrer"
                 ></iframe>
               </div>
