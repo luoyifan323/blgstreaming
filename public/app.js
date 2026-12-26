@@ -1,8 +1,10 @@
 const state = {
   snapshot: null,
   activeTab: 'watch',
-  simMode: 'real', // 'real' | '1' | '2' | '3' | '4'
+  simMode: 'real', // 'real' | '1' | '2' | '3' | '4' | '5' | '6'
   pinnedIds: new Set(),
+  hiddenLiveIds: new Set(), // live players the user chose to hide
+  audioPlayerId: null, // null = all muted (default); playerId = only this room unmuted
   playerMode: 'activity', // 'activity' | 'lite'
   twoScreenVariant: 'side', // 'side' | 'stacked'
   threeScreenVariant: 'balanced', // 'balanced' | 'focus' | 'triple'
@@ -91,6 +93,14 @@ function sendDesktopNotify(player) {
   }
 }
 
+function getEmbedUrl(player, isUnmuted) {
+  const muteParam = isUnmuted ? 0 : 1;
+  if (state.playerMode === 'activity') {
+    return `https://www.bilibili.com/blackboard/live/live-activity-player.html?cid=${player.roomId}&quality=0&mute=${muteParam}`;
+  }
+  return `https://live.bilibili.com/blanc/${player.roomId}?liteVersion=true&mute=${muteParam}`;
+}
+
 // Compute which streams should currently be displayed
 function getDisplayedPlayers() {
   if (!state.snapshot || !state.snapshot.players) return [];
@@ -101,7 +111,75 @@ function getDisplayedPlayers() {
     return all.slice(0, count).map((p) => ({ ...p, _simulated: !p.isLive }));
   }
 
-  return all.filter((p) => p.isLive || state.pinnedIds.has(p.id));
+  return all.filter((p) => (p.isLive && !state.hiddenLiveIds.has(p.id)) || state.pinnedIds.has(p.id));
+}
+
+function togglePlayerDisplay(id) {
+  if (!state.snapshot) return;
+  const player = state.snapshot.players.find((p) => p.id === id);
+  if (!player) return;
+
+  state.simMode = 'real';
+  updateSimButtons();
+
+  if (player.isLive) {
+    if (state.hiddenLiveIds.has(id)) {
+      state.hiddenLiveIds.delete(id);
+    } else {
+      state.hiddenLiveIds.add(id);
+      if (state.audioPlayerId === id) {
+        state.audioPlayerId = null;
+      }
+    }
+  } else {
+    if (state.pinnedIds.has(id)) {
+      state.pinnedIds.delete(id);
+      if (state.audioPlayerId === id) {
+        state.audioPlayerId = null;
+      }
+    } else {
+      state.pinnedIds.add(id);
+    }
+  }
+  renderAll(true);
+}
+
+function setAudioFocus(playerId) {
+  const prevId = state.audioPlayerId;
+  const nextId = prevId === playerId ? null : playerId;
+  state.audioPlayerId = nextId;
+
+  // Update only affected iframes without rebuilding untouched streams
+  const wrapper = document.getElementById('stageWrapper');
+  const affected = new Set([prevId, nextId].filter(Boolean));
+  if (state.snapshot && wrapper) {
+    for (const pid of affected) {
+      const p = state.snapshot.players.find((x) => x.id === pid);
+      const iframe = wrapper.querySelector(`[data-iframe="${pid}"]`);
+      const tile = wrapper.querySelector(`.stream-tile[data-id="${pid}"]`);
+      const audioBtn = wrapper.querySelector(`[data-audio="${pid}"]`);
+      const unmuted = nextId === pid;
+      if (p && iframe) {
+        iframe.src = getEmbedUrl(p, unmuted);
+      }
+      if (tile) {
+        tile.classList.toggle('has-audio', unmuted);
+      }
+      if (audioBtn) {
+        audioBtn.classList.toggle('is-unmuted', unmuted);
+        audioBtn.innerHTML = unmuted ? '🔊 有声' : '🔇 静音';
+        audioBtn.title = unmuted ? '点击静音' : '点击开启此直播间声音（其他自动静音）';
+      }
+    }
+  }
+
+  renderSubbar();
+  if (nextId && state.snapshot) {
+    const p = state.snapshot.players.find((x) => x.id === nextId);
+    showToast(`🔊 已开启 <strong>${p ? p.name : nextId}</strong> 的声音，其他画面已自动静音`, p ? p.avatar : '');
+  } else {
+    showToast('🔇 已全部静音');
+  }
 }
 
 function renderTopRoster() {
@@ -116,16 +194,23 @@ function renderTopRoster() {
 
   el.innerHTML = players
     .map((p) => {
-      const pinned = state.pinnedIds.has(p.id);
+      const isShown = (p.isLive && !state.hiddenLiveIds.has(p.id)) || state.pinnedIds.has(p.id);
+      const isHiddenLive = p.isLive && state.hiddenLiveIds.has(p.id);
       const cls = [
         'roster-pill',
         p.isLive ? 'is-live' : '',
-        pinned ? 'is-pinned' : ''
+        isShown ? 'is-pinned' : '',
+        isHiddenLive ? 'is-muted-hide' : ''
       ]
         .filter(Boolean)
         .join(' ');
+      const tip = p.isLive
+        ? isHiddenLive
+          ? `${p.name} 正在直播（已隐藏，点击重新加入画面）`
+          : `${p.name} 正在直播（显示中，点击可隐藏此画面）`
+        : `${p.name} 未开播，点击可强制打开预览`;
       return `
-        <button class="${cls}" data-pin="${p.id}" title="${p.name} (${p.animalName}) · ${p.isLive ? '直播中' : '未开播，点击可强制打开预览'}">
+        <button class="${cls}" data-pin="${p.id}" title="${tip}">
           <img src="${p.avatar}" alt="${p.name}" />
           <span>${p.name}</span>
           <span class="pill-dot"></span>
@@ -135,17 +220,7 @@ function renderTopRoster() {
     .join('');
 
   el.querySelectorAll('[data-pin]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.pin;
-      state.simMode = 'real';
-      updateSimButtons();
-      if (state.pinnedIds.has(id)) {
-        state.pinnedIds.delete(id);
-      } else {
-        state.pinnedIds.add(id);
-      }
-      renderAll(true);
-    });
+    btn.addEventListener('click', () => togglePlayerDisplay(btn.dataset.pin));
   });
 }
 
@@ -169,34 +244,77 @@ function renderSubbar() {
   lastChecked.textContent = `上次检查: ${new Date(state.snapshot.checkedAt).toLocaleTimeString('zh-CN', { hour12: false })}`;
 
   const displayed = getDisplayedPlayers();
+  const controlsParts = [];
+
+  // Quick live-player selector bar when 1+ players are live
+  if (livePlayers.length > 0 && state.simMode === 'real') {
+    const chips = livePlayers
+      .map((p) => {
+        const active = !state.hiddenLiveIds.has(p.id);
+        return `<button class="live-select-chip ${active ? 'active' : ''}" data-toggle-live="${p.id}" title="${active ? '点击隐藏' : '点击显示'}">${active ? '✓' : '+'} ${p.name}</button>`;
+      })
+      .join('');
+    controlsParts.push(`<span class="ctrl-label">选看:</span>${chips}`);
+    if (state.hiddenLiveIds.size > 0) {
+      controlsParts.push(`<button class="layout-chip" data-show-all-live="1">全选直播</button>`);
+    }
+  }
+
+  // Global audio status / mute-all button when streams are open
+  if (displayed.length > 0) {
+    const audioPlayer = state.audioPlayerId
+      ? state.snapshot.players.find((p) => p.id === state.audioPlayerId)
+      : null;
+    if (audioPlayer) {
+      controlsParts.push(
+        `<button class="layout-chip audio-active-chip" data-mute-all="1" title="点击全部静音">🔊 ${audioPlayer.name} · 全部静音</button>`
+      );
+    } else {
+      controlsParts.push(`<span class="audio-muted-hint">🔇 默认静音（点画面 🔇 开启单路声音）</span>`);
+    }
+  }
+
   if (displayed.length === 2) {
-    layoutControls.innerHTML = `
+    controlsParts.push(`
       <button class="layout-chip ${state.twoScreenVariant === 'side' ? 'active' : ''}" data-two="side">左右双屏</button>
       <button class="layout-chip ${state.twoScreenVariant === 'stacked' ? 'active' : ''}" data-two="stacked">上下双屏</button>
-    `;
-    layoutControls.querySelectorAll('[data-two]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.twoScreenVariant = b.dataset.two;
-        applyGridClasses();
-        renderSubbar();
-      })
-    );
+    `);
   } else if (displayed.length === 3) {
-    layoutControls.innerHTML = `
+    controlsParts.push(`
       <button class="layout-chip ${state.threeScreenVariant === 'balanced' ? 'active' : ''}" data-three="balanced">上2下1</button>
       <button class="layout-chip ${state.threeScreenVariant === 'focus' ? 'active' : ''}" data-three="focus">1大2小</button>
       <button class="layout-chip ${state.threeScreenVariant === 'triple' ? 'active' : ''}" data-three="triple">三列并排</button>
-    `;
-    layoutControls.querySelectorAll('[data-three]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.threeScreenVariant = b.dataset.three;
-        applyGridClasses();
-        renderSubbar();
-      })
-    );
-  } else {
-    layoutControls.innerHTML = '';
+    `);
   }
+
+  layoutControls.innerHTML = controlsParts.join('');
+
+  layoutControls.querySelectorAll('[data-toggle-live]').forEach((b) =>
+    b.addEventListener('click', () => togglePlayerDisplay(b.dataset.toggleLive))
+  );
+  layoutControls.querySelectorAll('[data-show-all-live]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.hiddenLiveIds.clear();
+      renderAll(true);
+    })
+  );
+  layoutControls.querySelectorAll('[data-mute-all]').forEach((b) =>
+    b.addEventListener('click', () => setAudioFocus(null))
+  );
+  layoutControls.querySelectorAll('[data-two]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.twoScreenVariant = b.dataset.two;
+      applyGridClasses();
+      renderSubbar();
+    })
+  );
+  layoutControls.querySelectorAll('[data-three]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.threeScreenVariant = b.dataset.three;
+      applyGridClasses();
+      renderSubbar();
+    })
+  );
 }
 
 function applyGridClasses() {
@@ -299,9 +417,10 @@ function renderWatchStage(forceRebuild = false) {
     <div class="stream-grid layout-${displayed.length}" id="streamGrid" data-count="${displayed.length}">
       ${displayed
         .map((p) => {
-          const iframeUrl = state.playerMode === 'activity' ? p.embedPlayerUrl : p.embedLiteUrl;
+          const isUnmuted = state.audioPlayerId === p.id;
+          const iframeUrl = getEmbedUrl(p, isUnmuted);
           return `
-            <div class="stream-tile ${p.isLive ? 'is-live-tile' : ''}" data-id="${p.id}">
+            <div class="stream-tile ${p.isLive ? 'is-live-tile' : ''} ${isUnmuted ? 'has-audio' : ''}" data-id="${p.id}">
               <div class="tile-header">
                 <div class="tile-info">
                   <img class="tile-avatar" src="${p.avatar}" alt="${p.name}" />
@@ -311,10 +430,11 @@ function renderWatchStage(forceRebuild = false) {
                 </div>
                 <div class="tile-controls">
                   ${p.isLive ? `<span class="tile-timer" data-live-timer="${p.id}">${formatClock(p.stats.currentSessionSeconds)}</span>` : ''}
+                  <button class="tile-btn audio-btn ${isUnmuted ? 'is-unmuted' : ''}" data-audio="${p.id}" title="${isUnmuted ? '点击静音' : '点击开启此直播间声音（其他自动静音）'}">${isUnmuted ? '🔊 有声' : '🔇 静音'}</button>
                   ${displayed.length > 1 ? `<button class="tile-btn" data-expand="${p.id}" title="放大单看 / 还原多屏">⛶</button>` : ''}
                   <button class="tile-btn" data-reload="${p.id}" title="重载该直播间">↻</button>
                   <a class="tile-btn" href="${p.liveUrl}" target="_blank" rel="noopener" title="在B站新标签页打开">B站 ↗</a>
-                  ${!p.isLive && state.simMode === 'real' ? `<button class="tile-btn" data-unpin="${p.id}" title="关闭预览">✕</button>` : ''}
+                  ${state.simMode === 'real' ? `<button class="tile-btn" data-hide-tile="${p.id}" title="暂时隐藏该直播间（可随时在上方重新勾选）">✕</button>` : ''}
                 </div>
               </div>
               <div class="tile-player">
@@ -335,6 +455,10 @@ function renderWatchStage(forceRebuild = false) {
 
   applyGridClasses();
 
+  wrapper.querySelectorAll('[data-audio]').forEach((btn) => {
+    btn.addEventListener('click', () => setAudioFocus(btn.dataset.audio));
+  });
+
   wrapper.querySelectorAll('[data-expand]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.expand;
@@ -350,11 +474,8 @@ function renderWatchStage(forceRebuild = false) {
     });
   });
 
-  wrapper.querySelectorAll('[data-unpin]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.pinnedIds.delete(btn.dataset.unpin);
-      renderAll(true);
-    });
+  wrapper.querySelectorAll('[data-hide-tile]').forEach((btn) => {
+    btn.addEventListener('click', () => togglePlayerDisplay(btn.dataset.hideTile));
   });
 }
 
